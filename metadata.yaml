@@ -1,0 +1,7 @@
+name: cyuunibyou_emotebox
+display_name: 表情盒
+desc: 本地表情/图片仓库管理，支持随机表情、存图黑名单等功能，与 astrbot_plugin_gallery 独立
+help: 发送 /图库帮助 查看命令说明
+version: v2.1.1
+author: cyuunibyou
+repo: ""

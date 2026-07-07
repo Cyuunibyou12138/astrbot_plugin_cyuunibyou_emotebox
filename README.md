@@ -18,14 +18,16 @@ _✨ [astrbot](https://github.com/AstrBotDevs/AstrBot) 表情盒 ✨_
 
 基于 [astrbot_plugin_gallery](https://github.com/Zhalslar/astrbot_plugin_gallery) 二次开发的独立插件，插件 ID 与数据目录均与原版无关。
 
-**Plus 版新增/调整：**
+**相对原版的改进：**
 
+- 修复 Linux / Docker 环境下存图失败的问题（优先读取本地 temp 路径，不再仅依赖 URL 下载）
 - `/随机表情`：从全部或指定图库随机发表情
 - 存图黑名单：可禁止非管理员向指定公共图库存图
 - 帮助文档与原版命令对齐修正
 
 ## ✨ 最近更新
 
+- 修复原版在 Linux 服务器上 `/存图` 失败的问题
 - 插件 ID 为 `cyuunibyou_emotebox`，与原版完全区分
 - 新增随机表情、存图黑名单
 
@@ -99,22 +101,6 @@ mv astrbot_plugin_gallery-main cyuunibyou_emotebox
 ## ⌨️ 配置
 
 请前往插件配置面板进行配置
-
-## 🤝 TODO
-
-- [x] 支持保存、删除、查看图片/图库
-- [x] 支持批量保存、批量删除图片
-- [x] 支持根据图库标签自动匹配发图（可在配置中调整）
-- [x] 支持在图库里搜索图片
-- [x] 支持解析图片信息
-- [x] 支持设置图库容量
-- [x] 自动压缩图片，并提供压缩开关
-- [x] 存图时自动去重
-- [x] 权限控制
-- [x] 支持热重载（存图、删图实时生效）
-- [x] 支持将批量图片拖入文件夹进行加载
-- [x] LLM调用图片
-- [x] 自动收集图片
 
 ## 👥 贡献指南
 

@@ -68,9 +68,41 @@ async def get_nickname(event: AstrMessageEvent, target_id: str):
 
 
 async def get_image(
-   event: AstrMessageEvent, reply: bool = True, get_url: bool = False
+    event: AstrMessageEvent, reply: bool = True, get_url: bool = False
 ) -> bytes | str | None:
     """获取图片"""
+
+    async def _read_image_seg(seg: Image) -> bytes | str | None:
+        if get_url:
+            return seg.url or seg.file or seg.path
+
+        # 1. 优先用 AstrBot 官方接口（兼容 temp 本地路径）
+        try:
+            file_path = await seg.convert_to_file_path()
+            if file_path and os.path.exists(file_path):
+                with open(file_path, "rb") as f:
+                    return f.read()
+        except Exception as e:
+            logger.error(f"convert_to_file_path 失败: {e}")
+
+        # 2. 回退：逐个尝试 url / file / path
+        for candidate in (seg.url, seg.file, seg.path):
+            if not candidate:
+                continue
+            if candidate.startswith(("http://", "https://")):
+                if msg_image := await download_file(candidate):
+                    return msg_image
+            elif candidate.startswith("file://"):
+                local_path = candidate[7:]
+                if os.path.exists(local_path):
+                    with open(local_path, "rb") as f:
+                        return f.read()
+            elif os.path.exists(candidate):
+                with open(candidate, "rb") as f:
+                    return f.read()
+
+        return None
+
     chain = event.get_messages()
     # 遍历引用消息
     if reply:
@@ -80,19 +112,14 @@ async def get_image(
         if reply_seg and reply_seg.chain:
             for seg in reply_seg.chain:
                 if isinstance(seg, Image):
-                    if img_url := seg.url:
-                        if get_url:  # 获取图片URL
-                            return img_url
-                        if msg_image := await download_file(img_url):
-                            return msg_image
+                    if result := await _read_image_seg(seg):
+                        return result
     # 遍历原始消息
     for seg in chain:
         if isinstance(seg, Image):
-            if img_url := seg.url:
-                if get_url:  # 获取图片URL
-                    return img_url
-                if msg_image := await download_file(img_url):
-                    return msg_image
+            if result := await _read_image_seg(seg):
+                return result
+    return None
 
 def filter_text(text: str, max_length: int = 128) -> str:
     """过滤字符，只保留中文、数字和字母, 并截短非数字字符串"""

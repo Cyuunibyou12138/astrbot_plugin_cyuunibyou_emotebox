@@ -4,4 +4,4 @@ desc: 本地表情/图片仓库管理，修复 Linux 存图失败问题，支持
 help: 发送 /图库帮助 查看命令说明
 version: v2.1.1
 author: cyuunibyou
-repo: ""
+repo: https://github.com/Cyuunibyou12138/astrbot_plugin_cyuunibyou_emotebox

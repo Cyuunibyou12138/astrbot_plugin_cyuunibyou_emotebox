@@ -26,8 +26,8 @@ from .handle.share import GalleryShare
 @register(
     "cyuunibyou_emotebox",
     "cyuunibyou",
-    "本地表情盒，支持随机表情与存图黑名单",
-    "v2.1.1",
+    "Fork 自图库管理器，修复 Linux 存图失败，支持引用存图、随机表情与存图黑名单",
+    "v2.2.0",
 )
 class GalleryPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
@@ -99,6 +99,7 @@ class GalleryPlugin(Star):
     async def add_images(self, event: AstrMessageEvent):
         """
         存图 图库名 序号 (图库名不填则默认自己昵称，序号指定时会替换掉原图)
+        也可引用（回复）带图片的消息后直接使用本命令
         """
         await self.operator.add_images(event)
 

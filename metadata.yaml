@@ -1,7 +1,7 @@
 name: cyuunibyou_emotebox
 display_name: 表情盒
-desc: 本地表情/图片仓库管理，修复 Linux 存图失败问题，支持随机表情、存图黑名单等功能
+desc: Fork 自图库管理器(astrbot_plugin_gallery)，修复 Linux/Docker 存图失败，支持引用消息存图，新增随机表情与存图黑名单，完善帮助文档；插件 ID 独立，数据与原版不互通
 help: 发送 /图库帮助 查看命令说明
-version: v2.1.1
+version: v2.2.0
 author: cyuunibyou
 repo: https://github.com/Cyuunibyou12138/astrbot_plugin_cyuunibyou_emotebox

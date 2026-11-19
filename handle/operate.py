@@ -2,7 +2,7 @@ import random
 
 from astrbot.api import logger
 from astrbot.core import AstrBotConfig
-from astrbot.core.message.components import Image
+from astrbot.core.message.components import Image, Reply
 from astrbot.core.platform import AstrMessageEvent
 from astrbot.core.utils.session_waiter import SessionController, session_waiter
 from ..utils import get_args, get_image
@@ -66,6 +66,7 @@ class GalleryOperate:
     async def add_images(self, event: AstrMessageEvent):
         """
         存图 图库名 序号 (图库名不填则默认自己昵称，序号指定时会替换掉原图)
+        也可引用（回复）一条带图片的消息后发送本命令，直接存入被引用的图片
         """
         args = await get_args(event)
         name = args["names"][0]
@@ -94,11 +95,16 @@ class GalleryOperate:
         #  图片存在，直接图片处理
         if image:
             succ, result = gallery.add_image(image=image, author=author, index=index)  # type: ignore
-            if succ:
-                await event.send(event.plain_result(result))
+            await event.send(event.plain_result(result))
         #  图片不存在，等待用户发图片
         else:
-            await event.send(event.plain_result("发一下图片"))
+            has_reply = any(isinstance(seg, Reply) for seg in event.get_messages())
+            if has_reply:
+                await event.send(
+                    event.plain_result("被引用的消息里没有图片，请发一下图片")
+                )
+            else:
+                await event.send(event.plain_result("发一下图片"))
             group_id = event.get_group_id()
 
             @session_waiter(timeout=30)  # type: ignore  # noqa: F821
@@ -114,8 +120,7 @@ class GalleryOperate:
                 if image and gallery:
                     controller.keep(timeout=30, reset_timeout=True)
                     succ, result = gallery.add_image(image=image, author=author)  # type: ignore
-                    if succ:
-                        await event.send(event.plain_result(result))
+                    await event.send(event.plain_result(result))
                     return
 
                 controller.stop()

@@ -16,6 +16,7 @@ HELP_TEXT = (
     "设置容量 <图库名> <容量> - 设置指定图库的容量上限(管理员)\n\n"
     "压缩 <图库名s> <开/关> - 打开或关闭指定图库的压缩开关(管理员)\n\n"
     "存图 <图库名> <序号> - 存图到指定图库，序号指定时会替换掉原图，图库名不填则默认自己昵称，可也@他人作为图库名\n\n"
+    "(引用图片)/存图 <图库名> <序号> - 引用（回复）一条带图片的消息即可存入该图片\n\n"
     "删图 <图库名> <序号s> - 删除指定图库中的图片，序号不指定表示删除整个图库\n\n"
     "看图 <序号s/图库名> - 查看指定图库中的图片，序号指定时查看单张图片\n\n"
     "随机表情 - 从所有可访问图库随机发表情\n\n"
@@ -59,18 +60,59 @@ async def get_nickname(event: AstrMessageEvent, target_id: str):
             AiocqhttpMessageEvent,
         )
 
-        assert isinstance(event, AiocqhttpMessageEvent)
-        client = event.bot
-        user_info = await client.get_stranger_info(user_id=int(target_id))
-        return user_info.get("nickname")
+        try:
+            assert isinstance(event, AiocqhttpMessageEvent)
+            client = event.bot
+            user_info = await client.get_stranger_info(user_id=int(target_id))
+            return user_info.get("nickname") or f"{target_id}"
+        except Exception as e:
+            logger.warning(f"获取昵称失败({target_id}): {e}")
+            return f"{target_id}"
     # TODO 适配更多消息平台
     return f"{target_id}"
+
+
+async def read_image_source(source: str | None) -> bytes | None:
+    """从 url / file:// / 本地路径读取图片字节"""
+    if not source:
+        return None
+    if source.startswith(("http://", "https://")):
+        return await download_file(source)
+    if source.startswith("file://"):
+        source = source[7:]
+    if os.path.exists(source):
+        with open(source, "rb") as f:
+            return f.read()
+    return None
+
+
+async def get_reply_raw_chain(
+    event: AstrMessageEvent, reply_seg: Reply
+) -> list[dict]:
+    """通过平台接口拉取被引用消息的原始消息链（目前支持 aiocqhttp）"""
+    bot = getattr(event, "bot", None)
+    message_id = getattr(reply_seg, "id", None)
+    if not bot or not hasattr(bot, "call_action") or not message_id:
+        return []
+    try:
+        message_id = int(str(message_id))
+    except (TypeError, ValueError):
+        return []
+    try:
+        ret = await bot.call_action("get_msg", message_id=message_id)
+    except Exception as e:
+        logger.debug(f"获取被引用消息失败({message_id}): {e}")
+        return []
+    message = (ret or {}).get("message")
+    if not isinstance(message, list):
+        return []
+    return [seg for seg in message if isinstance(seg, dict)]
 
 
 async def get_image(
     event: AstrMessageEvent, reply: bool = True, get_url: bool = False
 ) -> bytes | str | None:
-    """获取图片"""
+    """获取图片（优先取被引用消息中的图片）"""
 
     async def _read_image_seg(seg: Image) -> bytes | str | None:
         if get_url:
@@ -87,34 +129,46 @@ async def get_image(
 
         # 2. 回退：逐个尝试 url / file / path
         for candidate in (seg.url, seg.file, seg.path):
-            if not candidate:
-                continue
-            if candidate.startswith(("http://", "https://")):
-                if msg_image := await download_file(candidate):
-                    return msg_image
-            elif candidate.startswith("file://"):
-                local_path = candidate[7:]
-                if os.path.exists(local_path):
-                    with open(local_path, "rb") as f:
-                        return f.read()
-            elif os.path.exists(candidate):
-                with open(candidate, "rb") as f:
-                    return f.read()
+            if candidate and (result := await read_image_source(str(candidate))):
+                return result
 
         return None
 
+    async def _read_raw_seg(seg: dict) -> bytes | str | None:
+        """处理平台接口返回的原始消息段（如 aiocqhttp 的 get_msg 结果）"""
+        data = seg.get("data") or {}
+        for candidate in (data.get("url"), data.get("file"), data.get("path")):
+            if not isinstance(candidate, str) or not candidate:
+                continue
+            if get_url:
+                if candidate.startswith(("http://", "https://")):
+                    return candidate
+                continue
+            if result := await read_image_source(candidate):
+                return result
+        return None
+
     chain = event.get_messages()
-    # 遍历引用消息
+
+    # 1. 遍历引用消息
     if reply:
-        reply_seg = next(
-            (seg for seg in chain if isinstance(seg, Reply)), None
-        )
-        if reply_seg and reply_seg.chain:
-            for seg in reply_seg.chain:
+        reply_seg = next((seg for seg in chain if isinstance(seg, Reply)), None)
+        if reply_seg:
+            reply_chain = getattr(reply_seg, "chain", None) or []
+            if hasattr(reply_chain, "chain"):  # 兼容 MessageChain 对象
+                reply_chain = reply_chain.chain
+            for seg in reply_chain:
                 if isinstance(seg, Image):
                     if result := await _read_image_seg(seg):
                         return result
-    # 遍历原始消息
+            # 组件链中没有图片（部分平台不会填充 reply.chain）时回退到平台接口
+            for seg in await get_reply_raw_chain(event, reply_seg):
+                if seg.get("type") != "image":
+                    continue
+                if result := await _read_raw_seg(seg):
+                    return result
+
+    # 2. 遍历原始消息
     for seg in chain:
         if isinstance(seg, Image):
             if result := await _read_image_seg(seg):

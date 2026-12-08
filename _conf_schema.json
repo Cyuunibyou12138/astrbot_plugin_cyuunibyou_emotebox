@@ -6,6 +6,13 @@
         "hint": "总目录下存储着各个图库的文件夹, 支持绝对路径和相对路径",
         "default": "data/plugin_data/cyuunibyou_emotebox/galleries"
     },
+    "view_page_size": {
+        "description": "看图每页显示数量",
+        "type": "int",
+        "obvious_hint": true,
+        "hint": "使用「看图 图库名」时单页最多展示的图片数，默认 100。图库图片很多时建议 50~100，数字越大合图越慢、图片越大",
+        "default": 100
+    },
     "add_default": {
         "description": "新建图库时的默认参数",
         "type": "object",

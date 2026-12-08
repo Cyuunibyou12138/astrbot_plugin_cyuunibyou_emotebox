@@ -18,7 +18,9 @@ HELP_TEXT = (
     "存图 <图库名> <序号> - 存图到指定图库，序号指定时会替换掉原图，图库名不填则默认自己昵称，可也@他人作为图库名\n\n"
     "(引用图片)/存图 <图库名> <序号> - 引用（回复）一条带图片的消息即可存入该图片\n\n"
     "删图 <图库名> <序号s> - 删除指定图库中的图片，序号不指定表示删除整个图库\n\n"
-    "看图 <序号s/图库名> - 查看指定图库中的图片，序号指定时查看单张图片\n\n"
+    "看图 <图库名> - 分页查看图库，默认第 1 页（每页数量见插件配置）\n\n"
+    "看图 <图库名> <第N页> - 查看指定页，例如：看图 meme图 第2页\n\n"
+    "看图 <图库名> <序号s> - 查看单张图片，例如：看图 meme图 101\n\n"
     "随机表情 - 从所有可访问图库随机发表情\n\n"
     "随机表情 <图库名> - 从指定图库随机发表情\n\n"
     "图库列表 - 查看所有图库(管理员)\n\n"
@@ -181,6 +183,10 @@ def filter_text(text: str, max_length: int = 128) -> str:
     return f_str if f_str.isdigit() else f_str[:max_length]
 
 
+# 「第2页」「2页」「第 2 頁」都算页码
+PAGE_PATTERN = re.compile(r"第?\s*(\d+)\s*[页頁]")
+
+
 def split_seq(name: str) -> int | None:
     """取文件名里的序号（图库名_序号_作者.ext）；旧图没有该格式时返回 None。"""
     parts = name.split("_")
@@ -204,7 +210,16 @@ async def get_args(event: AstrMessageEvent):
         sender_name = filter_text(event.get_sender_name())
 
         # 解析消息文本
-        args = event.message_str.strip().split()[1:]
+        raw = event.message_str.strip()
+
+        # 先摘出「第2页 / 2页 / 第 2 頁」这类页码，避免它被当成图库名或图片序号
+        page: int | None = None
+        page_match = PAGE_PATTERN.search(raw)
+        if page_match:
+            page = int(page_match.group(1))
+            raw = raw[: page_match.start()] + " " + raw[page_match.end() :]
+
+        args = raw.split()[1:]
         texts: list[str] = []
         numbers: list[int] = []
         at_names: list[str] = []
@@ -256,6 +271,7 @@ async def get_args(event: AstrMessageEvent):
             "numbers": numbers or [0],
             "names": names,
             "labels": labels,
+            "page": page,
         }
 
 

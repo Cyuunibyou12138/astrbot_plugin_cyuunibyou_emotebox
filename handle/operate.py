@@ -2,7 +2,7 @@ import random
 
 from astrbot.api import logger
 from astrbot.core import AstrBotConfig
-from astrbot.core.message.components import Image, Reply
+from astrbot.core.message.components import Image, Plain, Reply
 from astrbot.core.platform import AstrMessageEvent
 from astrbot.core.utils.session_waiter import SessionController, session_waiter
 from ..utils import get_args, get_image
@@ -169,11 +169,12 @@ class GalleryOperate:
 
     async def view_images(self, event: AstrMessageEvent):
         """
-        看图 序号/图库名
+        看图 图库名 [序号 | 第N页]
         """
         args = await get_args(event)
         name = args["names"][0]
         indexs = args["numbers"]
+        page = args.get("page")
 
         gallery = self.manager.get_gallery(name)
         if not gallery:
@@ -186,22 +187,62 @@ class GalleryOperate:
             await event.send(event.plain_result(f"你无权查看图库【{name}】"))
             return
 
-        # 查看图片
-        if indexs != [0]:
+        names = gallery._ordered_names()
+        total = len(names)
+        if total == 0:
+            await event.send(event.plain_result(f"图库【{name}】为空"))
+            return
+
+        # 查看单张图片：看图 图库名 101
+        if page is None and indexs != [0]:
             for index in indexs:
                 succ, result = gallery.view_by_index(index)
                 if succ:
                     await event.send(event.image_result(result))  # type: ignore
                 else:
-                    await event.send(event.plain_result(result))  # type: ignore
+                    await event.send(event.plain_result(str(result)))  # type: ignore
+            return
 
-        # 查看图库
-        else:
-            merged = self.merger.create_merged(gallery.path)
-            if merged:
-                await event.send(event.chain_result([Image.fromBytes(merged)]))
-            else:
-                await event.send(event.plain_result(f"图库【{name}】为空"))
+        # 分页查看：看图 图库名 [第N页]，不填页码默认第 1 页
+        page_size = self._view_page_size()
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page is None:
+            page = 1
+        if page < 1 or page > total_pages:
+            await event.send(
+                event.plain_result(
+                    f"图库【{name}】共 {total} 张，分 {total_pages} 页，"
+                    f"没有第 {page} 页"
+                )
+            )
+            return
+
+        start = (page - 1) * page_size
+        chunk = names[start : start + page_size]
+        merged = self.merger.create_merged(
+            gallery.path, names=chunk, start_index=start + 1
+        )
+        if not merged:
+            await event.send(
+                event.plain_result(f"图库【{name}】第 {page} 页没有可显示的图片")
+            )
+            return
+
+        header = (
+            f"图库【{name}】共 {total} 张 · 第 {page}/{total_pages} 页"
+            f"（{start + 1}-{start + len(chunk)}）"
+        )
+        await event.send(
+            event.chain_result([Plain(header), Image.fromBytes(merged)])
+        )
+
+    def _view_page_size(self) -> int:
+        """每页展示数量，来自插件配置 view_page_size（默认 100，限制在 1~500）"""
+        try:
+            size = int(self.conf.get("view_page_size", 100))
+        except (TypeError, ValueError):
+            size = 100
+        return max(1, min(size, 500))
 
     async def view_all(self, event: AstrMessageEvent):
         """查看所有图库"""

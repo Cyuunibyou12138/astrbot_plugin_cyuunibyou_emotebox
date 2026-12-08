@@ -27,7 +27,7 @@ from .handle.share import GalleryShare
     "cyuunibyou_emotebox",
     "cyuunibyou",
     "Fork 自图库管理器，修复 Linux 存图失败，支持引用存图、随机表情与存图黑名单",
-    "v2.2.0",
+    "v2.3.0",
 )
 class GalleryPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
@@ -113,7 +113,8 @@ class GalleryPlugin(Star):
     @filter.command("看图", priority=1)
     async def view_images(self, event: AstrMessageEvent):
         """
-        看图 序号/图库名
+        看图 图库名 [序号 | 第N页]
+        不填参数查看第 1 页；填「第N页」翻页；填数字查看单张
         """
         await self.operator.view_images(event)
 

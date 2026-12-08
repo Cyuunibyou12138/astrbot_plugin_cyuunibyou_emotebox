@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from astrbot.api import logger
 
+from ..utils import name_sort_key
+
 
 class GalleryImageMerger:
     """图库图片合并器"""
@@ -60,14 +62,14 @@ class GalleryImageMerger:
     def create_merged(self, folder_path: str) -> bytes | None:
         thumb_w, thumb_h = self.thumbnail_size
 
-        # 文件名排序
+        # 文件名排序（兼容旧图：没有 `_序号` 的文件排在后面，不报错）
         image_files = sorted(
             [
                 f
                 for f in os.listdir(folder_path)
-                if f.lower().endswith((".jpg", ".jpeg", ".png", ".bmp", ".gif"))
+                if f.lower().endswith((".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tiff"))
             ],
-            key=lambda x: int(x.split("_")[1]),
+            key=name_sort_key,
         )
 
         if not image_files:
@@ -91,7 +93,8 @@ class GalleryImageMerger:
 
         for idx, filename in enumerate(image_files):
             img_path = os.path.join(folder_path, filename)
-            seq = filename.split("_")[1]
+            # 编号统一用排序位置（1 开始）：旧图文件名里的序号可能重复或缺失，不可靠
+            seq = str(idx + 1)
 
             img = self._process_image(img_path, seq, font)
             if img:

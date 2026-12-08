@@ -10,7 +10,7 @@ from PIL import Image
 
 from astrbot import logger
 
-from ..utils import compress_image, filter_text
+from ..utils import compress_image, filter_text, name_sort_key
 
 
 class Gallery:
@@ -18,7 +18,7 @@ class Gallery:
     图库类，用于管理单个图库
     """
 
-    EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff"}
+    EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp"}
 
     def __init__(
         self,
@@ -45,7 +45,9 @@ class Gallery:
         self.compress = compress
         self.tags = tags or []
 
-        asyncio.create_task(self._specify_names())
+        # 注意：不再自动重命名历史图片（旧图保留原文件名）。
+        # 序号统一由 split_seq / name_sort_key 在读取时计算。
+        # asyncio.create_task(self._specify_names())
 
 
     @classmethod
@@ -173,12 +175,26 @@ class Gallery:
         if os.path.exists(abs_path):
             shutil.rmtree(abs_path)
 
+    def _ordered_names(self) -> list[str]:
+        """按序号优先、位置兜底排好序的文件名（兼容不带 `_序号` 的旧图）"""
+        return sorted(self._get_image_names(), key=name_sort_key)
+
+    def _find_name_by_index(self, index: str | int) -> str | None:
+        """按序号找文件名：序号=排序位置（1 开始），不依赖文件名格式，也不改文件名"""
+        try:
+            i = int(index)
+        except (TypeError, ValueError):
+            return None
+        names = self._ordered_names()
+        if 0 < i <= len(names):
+            return names[i - 1]
+        return None
+
     def delete_image_by_index(self, index: str | int) -> tuple[bool, str]:
         """通过索引删除图片"""
-        names = self._get_image_names()
-        if not names:
+        if not self._get_image_names():
             return False, f"图库【{self.name}】为空"
-        name = next((n for n in names if n.split("_")[1] == str(index)), None)
+        name = self._find_name_by_index(index)
         if name:
             os.remove(os.path.join(self.path, name))
             return True, f"图库【{self.name}】已删除图片：\n{name}"
@@ -186,10 +202,9 @@ class Gallery:
 
     def view_by_index(self, index: str | int) -> tuple[bool, str | os.PathLike]:
         """通过索引查看图片"""
-        names = self._get_image_names()
-        if not names:
+        if not self._get_image_names():
             return False, f"图库【{self.name}】为空"
-        name = next((n for n in names if n.split("_")[1] == str(index)), None)
+        name = self._find_name_by_index(index)
         if name:
             return True, os.path.join(self.path, name)
         return False, f"图库【{self.name}】中不存在图{index}"

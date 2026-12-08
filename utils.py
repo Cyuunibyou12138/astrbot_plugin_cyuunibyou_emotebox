@@ -180,6 +180,23 @@ def filter_text(text: str, max_length: int = 128) -> str:
     f_str = re.sub(r"[^\u4e00-\u9fa5a-zA-Z0-9]", "", text)
     return f_str if f_str.isdigit() else f_str[:max_length]
 
+
+def split_seq(name: str) -> int | None:
+    """取文件名里的序号（图库名_序号_作者.ext）；旧图没有该格式时返回 None。"""
+    parts = name.split("_")
+    if len(parts) > 1 and parts[1].isdigit():
+        return int(parts[1])
+    return None
+
+
+def name_sort_key(name: str) -> tuple:
+    """排序键：带序号的按序号排在前，不带序号的按文件名排在后（不依赖文件名格式）。"""
+    seq = split_seq(name)
+    if seq is None:
+        return (1, 0, name)
+    return (0, seq, name)
+
+
 async def get_args(event: AstrMessageEvent):
         """获取参数"""
         # 初始化默认值
